@@ -1,4 +1,3 @@
-
 #include "terminal.h"
 
 #define VGA_WIDTH 80
