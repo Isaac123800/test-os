@@ -1,10 +1,6 @@
 BITS 16
 ORG 0x7C00
 
-; test-os installed bootloader
-; Stage 1: BIOS boot sector
-; Stage 2 will be added to this same source.
-
 start:
     cli
     xor ax, ax
@@ -16,21 +12,23 @@ start:
 
     mov [boot_drive], dl
 
-    ; Save boot drive and reset disk system.
-    xor ah, ah
+    ; Load Stage 2: disk sectors 1–8.
+    mov word [disk_packet], 16
+    mov word [disk_packet + 2], 0x8000
+    mov word [disk_packet + 4], 0
+    mov dword [disk_packet + 8], 1
+    mov dword [disk_packet + 12], 0
+
+    mov si, disk_packet
+    mov dl, [boot_drive]
+    mov ah, 0x42
     int 0x13
+    jc disk_error
 
-    ; Enable A20.
-    in al, 0x92
-    or al, 2
-    out 0x92, al
+    jmp 0x0000:0x8000
 
-    ; Display startup message.
-    mov si, message
-    call print
-
-    ; Stage 2 is not installed yet.
-    mov si, missing
+disk_error:
+    mov si, error_message
     call print
 
 halt:
@@ -43,16 +41,22 @@ print:
     test al, al
     jz .done
     mov ah, 0x0E
-    mov bx, 0x0007
+    mov bx, 7
     int 0x10
     jmp print
 .done:
     ret
 
 boot_drive db 0
+error_message db 'TEST-OS: Stage 2 read failed!', 0
 
-message db 'test-os bootloader', 13, 10, 0
-missing db 'Stage 2 not installed yet.', 13, 10, 0
+align 4
+disk_packet:
+    db 0x10, 0
+    dw 16
+    dw 0
+    dw 0x8000
+    dq 1
 
 times 510 - ($ - $$) db 0
 dw 0xAA55
