@@ -5,6 +5,9 @@
 #include "mbr.h"
 
 static unsigned int selected_partition;
+static unsigned int selected_start;
+static unsigned int selected_size;
+static unsigned int selected_type;
 
 static void print_number(unsigned int number)
 {
@@ -172,7 +175,6 @@ static int select_partition(void)
 
         terminal_write("Partition ");
         print_number(i + 1);
-
         terminal_write("    ");
 
         if (types[i] == 0x0C)
@@ -197,7 +199,7 @@ static int select_partition(void)
     }
 
     terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
-    terminal_write("\n  UP/DOWN  Select partition\n");
+    terminal_write("\n  W/S      Select partition\n");
     terminal_write("  ENTER    Confirm selection\n");
     terminal_write("  ESC      Return to disk selection\n\n");
 
@@ -219,6 +221,7 @@ static int select_partition(void)
         {
             if (selected_partition > 0)
                 selected_partition--;
+
             return 2;
         }
 
@@ -226,27 +229,16 @@ static int select_partition(void)
         {
             if (selected_partition + 1 < count)
                 selected_partition++;
+
             return 2;
         }
 
         if (key == '\n')
         {
-            terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
-            terminal_clear();
+            selected_start = starts[selected_partition];
+            selected_size = sizes[selected_partition];
+            selected_type = types[selected_partition];
 
-            terminal_write("Partition selected!\n\n");
-            terminal_write("Partition: ");
-            print_number(selected_partition + 1);
-            terminal_write("\nStart LBA: ");
-            print_number(starts[selected_partition]);
-            terminal_write("\nSize: ");
-            print_number(sizes[selected_partition]);
-            terminal_write(" sectors\n\n");
-
-            terminal_write("No disk changes have been made.\n");
-            terminal_write("Press any key to continue.\n");
-
-            keyboard_getchar();
             return 1;
         }
 
@@ -255,9 +247,77 @@ static int select_partition(void)
     }
 }
 
+static int confirm_format(void)
+{
+    setup_header();
+
+    terminal_write("                         Confirm Installation\n\n");
+
+    terminal_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
+    terminal_write("  The following partition has been selected:\n\n");
+
+    terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+
+    terminal_write("  Partition: ");
+    print_number(selected_partition + 1);
+
+    terminal_write("\n  Start LBA: ");
+    print_number(selected_start);
+
+    terminal_write("\n  Size: ");
+    print_number(selected_size);
+    terminal_write(" sectors (");
+    print_number(selected_size / 2048);
+    terminal_write(" MB)\n");
+
+    terminal_write("  Filesystem target: FAT32\n\n");
+
+    terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
+    terminal_write("  WARNING: Formatting will erase data on this partition.\n\n");
+
+    terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+    terminal_write("  Press Y to confirm this installation target.\n");
+    terminal_write("  Press N or ESC to cancel.\n\n");
+
+    terminal_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
+    terminal_write("================================================================================\n");
+    terminal_write("F1 Help                                                   test-os Installation\n");
+
+    while (1)
+    {
+        char key = keyboard_getchar();
+
+        if (key == 'y' || key == 'Y')
+            return 1;
+
+        if (key == 'n' || key == 'N' || key == 27)
+            return 0;
+    }
+}
+
+static void show_not_ready(void)
+{
+    setup_header();
+
+    terminal_write("                         Installation Not Started\n\n");
+
+    terminal_set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
+    terminal_write("  Your installation target has been confirmed.\n\n");
+    terminal_write("  The FAT32 formatter is not connected yet.\n");
+    terminal_write("  No disk sectors have been changed by this confirmation.\n\n");
+
+    terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+    terminal_write("  Press any key to return to Setup.\n");
+
+    keyboard_getchar();
+}
+
 void installer_run(void)
 {
     selected_partition = 0;
+    selected_start = 0;
+    selected_size = 0;
+    selected_type = 0;
 
     draw_welcome();
 
@@ -290,7 +350,12 @@ void installer_run(void)
             break;
 
         if (result == 1)
+        {
+            if (confirm_format())
+                show_not_ready();
+
             break;
+        }
     }
 
 exit_setup:
