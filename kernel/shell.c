@@ -1,7 +1,7 @@
-
 #include "shell.h"
 #include "terminal.h"
 #include "keyboard.h"
+#include "disk.h"
 
 #define COMMAND_SIZE 128
 
@@ -19,6 +19,27 @@ static void uppercase(char* str)
         if (str[i] >= 'a' && str[i] <= 'z')
             str[i] -= 32;
     }
+}
+
+static void print_number(unsigned int number)
+{
+    char buffer[11];
+    int i = 0;
+
+    if (number == 0)
+    {
+        terminal_putchar('0');
+        return;
+    }
+
+    while (number > 0)
+    {
+        buffer[i++] = '0' + (number % 10);
+        number /= 10;
+    }
+
+    while (i > 0)
+        terminal_putchar(buffer[--i]);
 }
 
 static void execute_command(char* cmd)
@@ -58,11 +79,12 @@ static void execute_command(char* cmd)
         terminal_write("ECHO    - Display text\n");
         terminal_write("ABOUT   - About test-os\n");
         terminal_write("CREDITS - Show creators\n");
+        terminal_write("DISKINFO - Detect IDE disk\n");
     }
     else if (start[0] == 'V' && start[1] == 'E' &&
              start[2] == 'R' && start[3] == '\0')
     {
-        terminal_write("test-os version 0.4\n");
+        terminal_write("test-os version 0.5\n");
     }
     else if (start[0] == 'C' && start[1] == 'L' &&
              start[2] == 'S' && start[3] == '\0')
@@ -89,6 +111,37 @@ static void execute_command(char* cmd)
              start[6] == 'S' && start[7] == '\0')
     {
         terminal_write("this test was made by:kirthis kirubaventhan and isaac polomski!\n");
+    }
+    else if (start[0] == 'D' && start[1] == 'I' &&
+             start[2] == 'S' && start[3] == 'K' &&
+             start[4] == 'I' && start[5] == 'N' &&
+             start[6] == 'F' && start[7] == 'O' &&
+             start[8] == '\0')
+    {
+        char model[41];
+        unsigned int sectors = 0;
+
+        terminal_write("Detecting primary IDE disk...\n");
+
+        if (disk_identify(model, &sectors))
+        {
+            terminal_write("Disk detected!\n");
+            terminal_write("Model: ");
+            terminal_write(model);
+            terminal_putchar('\n');
+
+            terminal_write("Sectors: ");
+            print_number(sectors);
+            terminal_putchar('\n');
+
+            terminal_write("Capacity: ");
+            print_number(sectors / 2);
+            terminal_write(" MB (approximately)\n");
+        }
+        else
+        {
+            terminal_write("No compatible IDE disk detected.\n");
+        }
     }
     else
     {
