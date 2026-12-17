@@ -29,13 +29,15 @@ char keyboard_getchar(void)
         0, ' '
     };
 
+    // Wait for keyboard input using polling
     while (!(inb(KEYBOARD_STATUS_PORT) & 1))
     {
-        __asm__ volatile ("hlt");
+        __asm__ volatile ("pause");
     }
 
     unsigned char scancode = inb(KEYBOARD_DATA_PORT);
 
+    // Ignore key-release events
     if (scancode & 0x80)
         return 0;
 
