@@ -1,3 +1,4 @@
+
 CC = gcc
 LD = ld
 
@@ -16,7 +17,7 @@ $(BUILD)/boot.o: boot/boot.S | $(BUILD)
 	$(CC) -m32 -ffreestanding -fno-pie -c $< -o $@
 
 # Main kernel
-$(BUILD)/kernel.o: kernel/kernel_main.c kernel/terminal.h kernel/keyboard.h | $(BUILD)
+$(BUILD)/kernel.o: kernel/kernel_main.c kernel/terminal.h kernel/shell.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Terminal system
@@ -27,10 +28,14 @@ $(BUILD)/terminal.o: kernel/terminal.c kernel/terminal.h | $(BUILD)
 $(BUILD)/keyboard.o: kernel/keyboard.c kernel/keyboard.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# Shell
+$(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 # Link kernel
-$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o linker.ld
+$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/shell.o linker.ld
 	$(LD) -m elf_i386 -T linker.ld -nostdlib \
-	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o
+	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/shell.o
 
 # Generate ISO
 iso: $(BUILD)/kernel.elf
