@@ -47,14 +47,133 @@ static void setup_header(void)
     terminal_write("================================================================================\n\n");
 }
 
+static int confirm_action(const char* message)
+{
+    setup_header();
+    terminal_write(message);
+    terminal_write("\n\n  Press Y to continue.\n");
+    terminal_write("  Press N or ESC to cancel.\n");
+
+    while (1)
+    {
+        char key = keyboard_getchar();
+
+        if (key == 'y' || key == 'Y')
+            return 1;
+
+        if (key == 'n' || key == 'N' || key == 27)
+            return 0;
+    }
+}
+
+static int create_partition_if_needed(void)
+{
+    unsigned short data[256];
+    unsigned char* bytes = (unsigned char*)data;
+
+    char model[41];
+    unsigned int sectors = 0;
+    unsigned int free_slot = 0;
+    unsigned int occupied = 0;
+
+    if (!disk_identify(model, &sectors))
+        return 0;
+
+    if (!mbr_read(data))
+    {
+        if (!confirm_action(
+            "No valid partition table was found.\n"
+            "Setup can initialise a completely blank disk.\n"
+            "Existing disk contents will not be overwritten."
+        ))
+            return 0;
+
+        if (!mbr_initialize())
+        {
+            setup_header();
+            terminal_write("Could not initialise the partition table.\n");
+            terminal_write("The disk may contain existing data.\n");
+            keyboard_getchar();
+            return 0;
+        }
+
+        if (!mbr_read(data))
+            return 0;
+    }
+
+    for (unsigned int i = 0; i < 4; i++)
+    {
+        unsigned char* entry = bytes + 446 + i * 16;
+        int empty = 1;
+
+        for (unsigned int j = 0; j < 16; j++)
+        {
+            if (entry[j] != 0)
+            {
+                empty = 0;
+                break;
+            }
+        }
+
+        if (!empty)
+            occupied++;
+        else if (free_slot == 0)
+            free_slot = i + 1;
+    }
+
+    if (occupied != 0)
+        return 1;
+
+    if (sectors <= 2048U + 70000U)
+    {
+        setup_header();
+        terminal_write("The disk is too small for this FAT32 formatter.\n");
+        keyboard_getchar();
+        return 0;
+    }
+
+    if (free_slot == 0)
+        return 0;
+
+    if (!confirm_action(
+        "No existing partitions were found.\n"
+        "Setup will create one primary FAT32 partition.\n"
+        "It will use the disk space after the first 1 MiB."
+    ))
+        return 0;
+
+    setup_header();
+    terminal_write("Creating primary FAT32 partition...\n\n");
+
+    if (!mbr_create_partition(
+        free_slot,
+        2048,
+        sectors - 2048
+    ))
+    {
+        terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
+        terminal_write("Partition creation failed.\n");
+        keyboard_getchar();
+        return 0;
+    }
+
+    terminal_set_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLUE);
+    terminal_write("Partition created successfully!\n\n");
+
+    terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+    terminal_write("Press any key to continue.\n");
+    keyboard_getchar();
+
+    return 1;
+}
+
 static void draw_welcome(void)
 {
     setup_header();
 
     terminal_write("                         Welcome to test-os Setup!\n\n");
     terminal_write("  This program will prepare a partition for test-os.\n\n");
-    terminal_write("  Make sure you have selected the correct disk.\n\n\n");
-
+    terminal_write("  Make sure you have selected the correct disk.\n\n");
     terminal_write("  Press ENTER to continue.\n");
     terminal_write("  Press ESC to exit Setup.\n");
 }
@@ -113,13 +232,7 @@ static int select_partition(void)
     unsigned int count = 0;
 
     if (!mbr_read(data))
-    {
-        setup_header();
-        terminal_write("No valid partition table found.\n");
-        terminal_write("Press any key to return.\n");
-        keyboard_getchar();
         return 0;
-    }
 
     for (unsigned int i = 0; i < 4; i++)
     {
@@ -176,7 +289,6 @@ static int select_partition(void)
 
     if (count == 0)
     {
-        terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
         terminal_write("\n  No usable partitions found.\n");
         keyboard_getchar();
         return 0;
@@ -224,7 +336,8 @@ static int confirm_format(void)
     setup_header();
 
     terminal_write("                         Confirm Formatting\n\n");
-    terminal_write("  Selected partition: ");
+
+    terminal_write("  Partition: ");
     print_number(selected_partition + 1);
 
     terminal_write("\n  Start LBA: ");
@@ -235,10 +348,10 @@ static int confirm_format(void)
     terminal_write(" sectors\n\n");
 
     terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
-    terminal_write("  WARNING: Formatting erases data on this partition!\n\n");
+    terminal_write("  WARNING: Formatting erases partition data!\n\n");
 
     terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
-    terminal_write("  Press Y to format this partition.\n");
+    terminal_write("  Press Y to format.\n");
     terminal_write("  Press N or ESC to cancel.\n");
 
     while (1)
@@ -258,41 +371,37 @@ static void format_selected_partition(void)
     unsigned int disk_sectors = disk_get_sector_count();
 
     setup_header();
-
     terminal_write("                         Formatting Partition\n\n");
 
     if (selected_start >= disk_sectors ||
         selected_size > disk_sectors - selected_start)
     {
         terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
-        terminal_write("  Invalid partition boundaries.\n");
-        terminal_write("  No formatting was attempted.\n");
+        terminal_write("Invalid partition boundaries.\n");
         keyboard_getchar();
         return;
     }
 
-    terminal_write("  Creating FAT32 filesystem...\n\n");
+    terminal_write("Creating FAT32 filesystem...\n\n");
 
     if (fat32_format(selected_start, selected_size))
     {
         terminal_set_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLUE);
-        terminal_write("  FAT32 formatting completed successfully!\n\n");
+        terminal_write("FAT32 formatting completed successfully!\n\n");
 
         terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
-        terminal_write("  The partition is now formatted.\n");
-        terminal_write("  Kernel and bootloader installation are not yet connected.\n");
+        terminal_write("The partition is now formatted.\n");
+        terminal_write("Kernel and bootloader installation are still pending.\n");
     }
     else
     {
         terminal_set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
-        terminal_write("  FAT32 formatting failed.\n\n");
-
-        terminal_write("  The partition may have been partially modified.\n");
-        terminal_write("  Check the disk before using it again.\n");
+        terminal_write("FAT32 formatting failed.\n");
+        terminal_write("The partition may have been partially modified.\n");
     }
 
     terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
-    terminal_write("\n  Press any key to return to Setup.\n");
+    terminal_write("\nPress any key to return to Setup.\n");
     keyboard_getchar();
 }
 
@@ -320,6 +429,9 @@ void installer_run(void)
     }
 
     if (!select_disk())
+        goto exit_setup;
+
+    if (!create_partition_if_needed())
         goto exit_setup;
 
     while (1)
