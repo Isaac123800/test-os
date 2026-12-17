@@ -12,19 +12,14 @@ start:
 
     mov [boot_drive], dl
 
-    ; Load Stage 2: disk sectors 1–8.
-    mov word [disk_packet], 16
-    mov word [disk_packet + 2], 0x8000
-    mov word [disk_packet + 4], 0
-    mov dword [disk_packet + 8], 1
-    mov dword [disk_packet + 12], 0
-
+    ; Read 8 sectors from LBA 1 to 0000:8000.
     mov si, disk_packet
     mov dl, [boot_drive]
     mov ah, 0x42
     int 0x13
     jc disk_error
 
+    ; Transfer control to Stage 2.
     jmp 0x0000:0x8000
 
 disk_error:
@@ -53,9 +48,9 @@ error_message db 'TEST-OS: Stage 2 read failed!', 0
 align 4
 disk_packet:
     db 0x10, 0
-    dw 16
-    dw 0
+    dw 8
     dw 0x8000
+    dw 0
     dq 1
 
 times 510 - ($ - $$) db 0
