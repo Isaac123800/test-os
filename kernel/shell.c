@@ -62,6 +62,55 @@ static void print_number(unsigned int number)
         terminal_putchar(buffer[--i]);
 }
 
+static int disk_ready(void)
+{
+    if (selected_disk != 0)
+    {
+        terminal_write("Select a disk first using DISK 0.\n");
+        return 0;
+    }
+
+    return 1;
+}
+
+static int parse_number(
+    const char** text,
+    unsigned int* result
+)
+{
+    unsigned int value = 0;
+    int digits = 0;
+
+    while (is_space(**text))
+        (*text)++;
+
+    while (**text >= '0' && **text <= '9')
+    {
+        unsigned int digit = (unsigned int)(**text - '0');
+
+        if (value > (0xFFFFFFFFU - digit) / 10)
+            return 0;
+
+        value = value * 10 + digit;
+        (*text)++;
+        digits = 1;
+    }
+
+    if (!digits)
+        return 0;
+
+    *result = value;
+    return 1;
+}
+
+static int no_more_arguments(const char* text)
+{
+    while (is_space(*text))
+        text++;
+
+    return *text == '\0';
+}
+
 static void command_help(void)
 {
     terminal_write("Available commands:\n");
@@ -74,23 +123,13 @@ static void command_help(void)
     terminal_write("DISKINFO   - Detect IDE disk\n");
     terminal_write("DISK 0     - Select primary IDE disk\n");
     terminal_write("PARTINFO   - Show partition table\n");
+    terminal_write("PARTINIT YES - Initialise blank MBR\n");
     terminal_write("PARTCREATE - Create a partition\n");
-    terminal_write("FORMAT YES - Format TFS filesystem\n");
+    terminal_write("FORMAT     - TFS formatting (temporarily disabled)\n");
     terminal_write("DIR        - List files\n");
     terminal_write("CREATE     - Create a file\n");
     terminal_write("READ       - Read a file\n");
     terminal_write("DELETE     - Delete a file\n");
-}
-
-static int disk_ready(void)
-{
-    if (selected_disk != 0)
-    {
-        terminal_write("Select a disk first using DISK 0.\n");
-        return 0;
-    }
-
-    return 1;
 }
 
 static void command_diskinfo(void)
@@ -121,47 +160,17 @@ static void command_diskinfo(void)
     }
 }
 
-static unsigned int parse_number(const char** text)
-{
-    unsigned int value = 0;
-
-    while (is_space(**text))
-        (*text)++;
-
-    if (**text < '0' || **text > '9')
-        return 0;
-
-    while (**text >= '0' && **text <= '9')
-    {
-        unsigned int digit = **text - '0';
-
-        if (value > (0xFFFFFFFFU - digit) / 10)
-            return 0;
-
-        value = value * 10 + digit;
-        (*text)++;
-    }
-
-    return value;
-}
-
 static void command_partinfo(void)
 {
-    unsigned char data[512];
+    unsigned short data[256];
     unsigned int i;
 
     if (!disk_ready())
         return;
 
-    if (!mbr_read())
+    if (!mbr_read(data))
     {
         terminal_write("No valid MBR partition table found.\n");
-        return;
-    }
-
-    if (!disk_read_sector(0, (unsigned short*)data))
-    {
-        terminal_write("Could not read MBR.\n");
         return;
     }
 
@@ -169,32 +178,61 @@ static void command_partinfo(void)
 
     for (i = 0; i < 4; i++)
     {
-        unsigned char* p = data + 446 + i * 16;
+        unsigned char* p =
+            (unsigned char*)data + 446 + i * 16;
 
-        terminal_write("Partition ");
-        print_number(i + 1);
-        terminal_write(": Type ");
-
-        print_number(p[4]);
-
-        terminal_write(", Start ");
-        print_number(
+        unsigned int start =
             (unsigned int)p[8] |
             ((unsigned int)p[9] << 8) |
             ((unsigned int)p[10] << 16) |
-            ((unsigned int)p[11] << 24)
-        );
+            ((unsigned int)p[11] << 24);
 
-        terminal_write(", Sectors ");
-        print_number(
+        unsigned int size =
             (unsigned int)p[12] |
             ((unsigned int)p[13] << 8) |
             ((unsigned int)p[14] << 16) |
-            ((unsigned int)p[15] << 24)
-        );
+            ((unsigned int)p[15] << 24);
+
+        terminal_write("Partition ");
+        print_number(i + 1);
+        terminal_write(": ");
+
+        if (p[4] == 0)
+        {
+            terminal_write("Empty\n");
+            continue;
+        }
+
+        terminal_write("Type ");
+        print_number(p[4]);
+
+        terminal_write(", Start ");
+        print_number(start);
+
+        terminal_write(", Sectors ");
+        print_number(size);
 
         terminal_putchar('\n');
     }
+}
+
+static void command_partinit(const char* args)
+{
+    if (!disk_ready())
+        return;
+
+    if (!string_equal(args, "YES"))
+    {
+        terminal_write("WARNING: This writes the MBR signature.\n");
+        terminal_write("Only use this on a blank test disk.\n");
+        terminal_write("Type PARTINIT YES to confirm.\n");
+        return;
+    }
+
+    if (mbr_initialize())
+        terminal_write("Blank MBR initialised successfully.\n");
+    else
+        terminal_write("Initialisation refused or failed.\n");
 }
 
 static void command_partcreate(const char* args)
@@ -206,19 +244,21 @@ static void command_partcreate(const char* args)
     if (!disk_ready())
         return;
 
-    number = parse_number(&args);
-    start = parse_number(&args);
-    length = parse_number(&args);
-
-    if (number < 1 || number > 4 ||
-        start == 0 || length == 0)
+    if (!parse_number(&args, &number) ||
+        !parse_number(&args, &start) ||
+        !parse_number(&args, &length) ||
+        !no_more_arguments(args))
     {
         terminal_write("Usage: PARTCREATE number start length\n");
         return;
     }
 
-    terminal_write("Partition creation is not enabled yet.\n");
-    terminal_write("We must finish MBR initialisation and validation first.\n");
+    terminal_write("Creating partition...\n");
+
+    if (mbr_create_partition(number, start, length))
+        terminal_write("Partition created successfully.\n");
+    else
+        terminal_write("Partition creation failed.\n");
 }
 
 static void command_dir(void)
@@ -404,12 +444,12 @@ static void execute_command(char* cmd)
     }
     else if (string_equal(start, "PARTINFO"))
         command_partinfo();
+    else if (string_equal(start, "PARTINIT"))
+        command_partinit(args);
     else if (string_equal(start, "PARTCREATE"))
         command_partcreate(args);
     else if (string_equal(start, "FORMAT"))
-    {
-        terminal_write("TFS formatting is temporarily disabled during partition manager development.\n");
-    }
+        terminal_write("TFS formatting is disabled during partition manager development.\n");
     else if (string_equal(start, "DIR"))
         command_dir();
     else if (string_equal(start, "CREATE"))
@@ -438,7 +478,9 @@ void shell_run(void)
             terminal_write("No TFS filesystem found.\n");
     }
     else
+    {
         terminal_write("No IDE disk detected.\n");
+    }
 
     terminal_write("\ntest-os> ");
 
@@ -452,8 +494,10 @@ void shell_run(void)
         if (c == '\n')
         {
             terminal_putchar('\n');
+
             command[position] = '\0';
             execute_command(command);
+
             position = 0;
             terminal_write("test-os> ");
         }
