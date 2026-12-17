@@ -12,8 +12,8 @@ start:
 
     mov [boot_drive], dl
 
-    ; Read sector 2 (CHS sector 2) into 0000:8000.
-    mov ax, 0x0208
+    ; Read one sector (LBA 1 / CHS sector 2).
+    mov ax, 0x0201
     mov bx, 0x8000
     mov cx, 0x0002
     mov dh, 0
@@ -67,11 +67,6 @@ print_digit:
     mov bx, 7
     int 0x10
     ret
-
-halt:
-    cli
-    hlt
-    jmp halt
 
 boot_drive db 0
 error_code db 0
