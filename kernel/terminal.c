@@ -16,7 +16,7 @@ void terminal_clear(void)
     for (unsigned int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
     {
         VGA_MEMORY[i] = (unsigned short)' ' |
-                        ((unsigned short)terminal_color << 8);
+            ((unsigned short)terminal_color << 8);
     }
 
     terminal_row = 0;
@@ -30,6 +30,25 @@ void terminal_initialize(void)
 
 void terminal_putchar(char c)
 {
+    if (c == '\b')
+    {
+        if (terminal_column > 0)
+            terminal_column--;
+        else if (terminal_row > 0)
+        {
+            terminal_row--;
+            terminal_column = VGA_WIDTH - 1;
+        }
+        else
+            return;
+
+        VGA_MEMORY[terminal_row * VGA_WIDTH + terminal_column] =
+            (unsigned short)' ' |
+            ((unsigned short)terminal_color << 8);
+
+        return;
+    }
+
     if (c == '\n')
     {
         terminal_column = 0;
@@ -37,8 +56,7 @@ void terminal_putchar(char c)
     }
     else
     {
-        VGA_MEMORY[terminal_row * VGA_WIDTH +
-                   terminal_column] =
+        VGA_MEMORY[terminal_row * VGA_WIDTH + terminal_column] =
             (unsigned short)c |
             ((unsigned short)terminal_color << 8);
 
@@ -53,14 +71,22 @@ void terminal_putchar(char c)
 
     if (terminal_row >= VGA_HEIGHT)
     {
-        terminal_clear();
+        for (unsigned int i = 0; i < VGA_WIDTH * (VGA_HEIGHT - 1); i++)
+            VGA_MEMORY[i] = VGA_MEMORY[i + VGA_WIDTH];
+
+        for (unsigned int i = VGA_WIDTH * (VGA_HEIGHT - 1);
+             i < VGA_WIDTH * VGA_HEIGHT; i++)
+        {
+            VGA_MEMORY[i] = (unsigned short)' ' |
+                ((unsigned short)terminal_color << 8);
+        }
+
+        terminal_row = VGA_HEIGHT - 1;
     }
 }
 
 void terminal_write(const char* data)
 {
     for (unsigned int i = 0; data[i] != '\0'; i++)
-    {
         terminal_putchar(data[i]);
-    }
 }
