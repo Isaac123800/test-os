@@ -23,15 +23,18 @@ $(BUILD)/terminal.o: kernel/terminal.c kernel/terminal.h | $(BUILD)
 $(BUILD)/keyboard.o: kernel/keyboard.c kernel/keyboard.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h kernel/disk.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
 $(BUILD)/disk.o: kernel/disk.c kernel/disk.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/disk.o linker.ld
+$(BUILD)/tfs.o: kernel/tfs.c kernel/tfs.h kernel/disk.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h kernel/disk.h kernel/tfs.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/tfs.o $(BUILD)/shell.o linker.ld
 	$(LD) -m elf_i386 -T linker.ld -nostdlib \
-	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/disk.o
+	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/tfs.o $(BUILD)/shell.o
 
 iso: $(BUILD)/kernel.elf
 	grub-file --is-x86-multiboot $(BUILD)/kernel.elf
