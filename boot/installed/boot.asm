@@ -1,7 +1,7 @@
 BITS 16
 ORG 0x7C00
 
-_start:
+start:
     cli
     xor ax, ax
     mov ds, ax
@@ -12,17 +12,24 @@ _start:
 
     mov [boot_drive], dl
 
-    ; Read 120 sectors from LBA 1 into physical 0x10000.
+    ; Enable A20 using the fast A20 gate.
+    in al, 0x92
+    or al, 2
+    and al, 0xFE
+    out 0x92, al
+
+    ; Read the kernel slot from LBA 1.
     mov si, disk_packet
-    mov ah, 0x42
     mov dl, [boot_drive]
+    mov ah, 0x42
     int 0x13
     jc disk_error
 
-    ; Enter protected mode.
+    ; Load the Global Descriptor Table.
     cli
     lgdt [gdt_descriptor]
 
+    ; Enter protected mode.
     mov eax, cr0
     or eax, 1
     mov cr0, eax
@@ -36,9 +43,8 @@ disk_error:
     lodsb
     test al, al
     jz .halt
-
     mov ah, 0x0E
-    mov bx, 0x0007
+    mov bx, 7
     int 0x10
     jmp .print
 
@@ -59,14 +65,14 @@ protected_mode:
 
     mov esp, 0x90000
 
-    ; Copy the 60 KiB kernel slot to 1 MiB.
-    cld
+    ; Copy the kernel to 1 MiB.
     mov esi, 0x10000
     mov edi, 0x100000
     mov ecx, 15360
+    cld
     rep movsd
 
-    ; Jump to the kernel entry point.
+    ; Transfer control to the kernel.
     mov eax, 0x100000
     jmp eax
 
