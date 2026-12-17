@@ -1,3 +1,4 @@
+
 #include "terminal.h"
 #include "keyboard.h"
 
@@ -5,8 +6,19 @@
 
 static char command[COMMAND_SIZE];
 
-void execute_command(char* cmd)
+static void uppercase(char* str)
 {
+    for (int i = 0; str[i] != '\0'; i++)
+    {
+        if (str[i] >= 'a' && str[i] <= 'z')
+            str[i] -= 32;
+    }
+}
+
+static void execute_command(char* cmd)
+{
+    uppercase(cmd);
+
     if (cmd[0] == '\0')
         return;
 
@@ -56,12 +68,11 @@ void kernel_main(void)
         if (c == '\n')
         {
             terminal_putchar('\n');
-
             command[position] = '\0';
+
             execute_command(command);
 
             position = 0;
-
             terminal_write("test-os> ");
         }
         else if (c == '\b')
