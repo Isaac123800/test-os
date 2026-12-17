@@ -12,32 +12,35 @@ $(BUILD):
 	mkdir -p $(BUILD)
 
 $(BUILD)/boot.o: boot/boot.S | $(BUILD)
-	$(CC) -m32 -ffreestanding -fno-pie -c $< -o $@
+	$(CC) -m32 -ffreestanding -fno-pie -c $&lt; -o $@
 
 $(BUILD)/kernel.o: kernel/kernel_main.c kernel/terminal.h kernel/shell.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
 $(BUILD)/terminal.o: kernel/terminal.c kernel/terminal.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
 $(BUILD)/keyboard.o: kernel/keyboard.c kernel/keyboard.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
 $(BUILD)/disk.o: kernel/disk.c kernel/disk.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
 $(BUILD)/mbr.o: kernel/mbr.c kernel/mbr.h kernel/disk.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
 $(BUILD)/tfs.o: kernel/tfs.c kernel/tfs.h kernel/disk.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
-$(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h kernel/disk.h kernel/tfs.h kernel/mbr.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h kernel/disk.h kernel/tfs.h kernel/mbr.h kernel/installer.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $&lt; -o $@
 
-$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o linker.ld
+$(BUILD)/installer.o: kernel/installer.c kernel/installer.h kernel/terminal.h kernel/keyboard.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $&lt; -o $@
+
+$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o $(BUILD)/installer.o linker.ld
 	$(LD) -m elf_i386 -T linker.ld -nostdlib \
-	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o
+	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o $(BUILD)/installer.o
 
 iso: $(BUILD)/kernel.elf
 	grub-file --is-x86-multiboot $(BUILD)/kernel.elf
