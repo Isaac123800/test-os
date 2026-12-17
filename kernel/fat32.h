@@ -12,4 +12,16 @@ unsigned int fat32_get_cluster_count(void);
 unsigned int fat32_get_fat_start(void);
 unsigned int fat32_get_data_start(void);
 
+int fat32_read_fat_entry(
+    unsigned int cluster,
+    unsigned int* value
+);
+
+int fat32_write_fat_entry(
+    unsigned int cluster,
+    unsigned int value
+);
+
+int fat32_allocate_cluster(unsigned int* cluster);
+
 #endif
