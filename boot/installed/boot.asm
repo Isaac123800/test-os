@@ -12,14 +12,14 @@ start:
 
     mov [boot_drive], dl
 
-    ; Read 8 sectors from LBA 1 to 0000:8000.
+    ; BIOS extended disk read: sectors 1–8.
     mov si, disk_packet
     mov dl, [boot_drive]
     mov ah, 0x42
     int 0x13
     jc disk_error
 
-    ; Transfer control to Stage 2.
+    ; Stage 2 is loaded at 0000:8000.
     jmp 0x0000:0x8000
 
 disk_error:
@@ -31,14 +31,27 @@ disk_error:
     mov al, [error_code]
     call print_hex
 
+halt:
+    cli
+    hlt
     jmp halt
 
+print:
+    lodsb
+    test al, al
+    jz .done
+    mov ah, 0x0E
+    mov bx, 7
+    int 0x10
+    jmp print
+.done:
+    ret
+
 print_hex:
-    mov ah, al
+    push ax
     shr al, 4
     call print_digit
-
-    mov al, ah
+    pop ax
     and al, 0x0F
     call print_digit
     ret
@@ -58,26 +71,13 @@ print_digit:
     int 0x10
     ret
 
-halt:
-    cli
-    hlt
-    jmp halt
-
-print:
-    lodsb
-    test al, al
-    jz .done
-    mov ah, 0x0E
-    mov bx, 7
-    int 0x10
-    jmp print
-.done:
-    ret
-
 boot_drive db 0
-error_message db 'TEST-OS: Stage 2 read failed!', 0
+error_code db 0
+
+error_message db 'TEST-OS: Disk read failed. BIOS error: 0x', 0
 
 align 4
+
 disk_packet:
     db 0x10, 0
     dw 8
