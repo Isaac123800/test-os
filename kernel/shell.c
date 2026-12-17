@@ -1,15 +1,34 @@
+
 #include "shell.h"
 #include "terminal.h"
 #include "keyboard.h"
 #include "disk.h"
+#include "tfs.h"
 
 #define COMMAND_SIZE 128
+#define TFS_MAX_FILES 32
 
 static char command[COMMAND_SIZE];
+static char file_buffer[4097];
 
 static int is_space(char c)
 {
     return c == ' ' || c == '\t';
+}
+
+static int string_equal(const char* a, const char* b)
+{
+    unsigned int i = 0;
+
+    while (a[i] != '\0' && b[i] != '\0')
+    {
+        if (a[i] != b[i])
+            return 0;
+
+        i++;
+    }
+
+    return a[i] == b[i];
 }
 
 static void uppercase(char* str)
@@ -42,6 +61,169 @@ static void print_number(unsigned int number)
         terminal_putchar(buffer[--i]);
 }
 
+static void command_help(void)
+{
+    terminal_write("Available commands:\n");
+    terminal_write("HELP       - Show commands\n");
+    terminal_write("VER        - Show version\n");
+    terminal_write("CLS        - Clear screen\n");
+    terminal_write("ECHO       - Display text\n");
+    terminal_write("ABOUT      - About test-os\n");
+    terminal_write("CREDITS    - Show creators\n");
+    terminal_write("DISKINFO   - Detect IDE disk\n");
+    terminal_write("FORMAT YES - Format TFS filesystem\n");
+    terminal_write("DIR        - List files\n");
+    terminal_write("CREATE     - Create a file\n");
+    terminal_write("READ       - Read a file\n");
+    terminal_write("DELETE     - Delete a file\n");
+}
+
+static void command_diskinfo(void)
+{
+    char model[41];
+    unsigned int sectors = 0;
+
+    terminal_write("Detecting primary IDE disk...\n");
+
+    if (disk_identify(model, &sectors))
+    {
+        terminal_write("Disk detected!\n");
+        terminal_write("Model: ");
+        terminal_write(model);
+        terminal_putchar('\n');
+
+        terminal_write("Sectors: ");
+        print_number(sectors);
+        terminal_putchar('\n');
+
+        terminal_write("Capacity: ");
+        print_number(sectors / 2048);
+        terminal_write(" MB (approximately)\n");
+    }
+    else
+    {
+        terminal_write("No compatible IDE disk detected.\n");
+    }
+}
+
+static void command_dir(void)
+{
+    char name[12];
+    unsigned int size;
+    unsigned int found = 0;
+
+    if (!tfs_is_mounted())
+    {
+        terminal_write("TFS is not mounted. Use FORMAT YES.\n");
+        return;
+    }
+
+    terminal_write("Directory of TFS:\n\n");
+
+    for (unsigned int i = 0; i < TFS_MAX_FILES; i++)
+    {
+        if (tfs_get_file_info(i, name, &size))
+        {
+            terminal_write(name);
+            terminal_write("   ");
+            print_number(size);
+            terminal_write(" bytes\n");
+
+            found++;
+        }
+    }
+
+    if (found == 0)
+        terminal_write("No files found.\n");
+
+    terminal_write("\nFiles: ");
+    print_number(found);
+    terminal_putchar('\n');
+}
+
+static void command_create(char* args)
+{
+    char* name = args;
+
+    if (*name == '\0')
+    {
+        terminal_write("Usage: CREATE filename contents\n");
+        return;
+    }
+
+    while (*args != '\0' && !is_space(*args))
+        args++;
+
+    if (*args != '\0')
+    {
+        *args = '\0';
+        args++;
+
+        while (is_space(*args))
+            args++;
+    }
+
+    if (!tfs_is_mounted())
+    {
+        terminal_write("TFS is not mounted. Use FORMAT YES.\n");
+        return;
+    }
+
+    if (tfs_create_file(name, args))
+        terminal_write("File created successfully.\n");
+    else
+        terminal_write("Could not create file.\n");
+}
+
+static void command_read(char* name)
+{
+    unsigned int size = 0;
+
+    if (*name == '\0')
+    {
+        terminal_write("Usage: READ filename\n");
+        return;
+    }
+
+    if (!tfs_is_mounted())
+    {
+        terminal_write("TFS is not mounted.\n");
+        return;
+    }
+
+    if (tfs_read_file(name, file_buffer,
+                      sizeof(file_buffer), &size))
+    {
+        terminal_write("File contents:\n");
+        terminal_write(file_buffer);
+        terminal_putchar('\n');
+    }
+    else
+    {
+        terminal_write("Could not read file.\n");
+    }
+}
+
+static void command_delete(char* name)
+{
+    if (*name == '\0')
+    {
+        terminal_write("Usage: DELETE filename\n");
+        return;
+    }
+
+    if (!tfs_is_mounted())
+    {
+        terminal_write("TFS is not mounted.\n");
+        return;
+    }
+
+    if (tfs_delete_file(name))
+        terminal_write("File deleted successfully.\n");
+    else
+        terminal_write("Could not delete file.\n");
+}
+
 static void execute_command(char* cmd)
 {
     char* start = cmd;
@@ -68,80 +250,67 @@ static void execute_command(char* cmd)
 
     uppercase(start);
 
-    if (start[0] == 'H' && start[1] == 'E' &&
-        start[2] == 'L' && start[3] == 'P' &&
-        start[4] == '\0')
+    if (string_equal(start, "HELP"))
     {
-        terminal_write("Available commands:\n");
-        terminal_write("HELP     - Show commands\n");
-        terminal_write("VER      - Show version\n");
-        terminal_write("CLS      - Clear screen\n");
-        terminal_write("ECHO     - Display text\n");
-        terminal_write("ABOUT    - About test-os\n");
-        terminal_write("CREDITS  - Show creators\n");
-        terminal_write("DISKINFO - Detect IDE disk\n");
+        command_help();
     }
-    else if (start[0] == 'V' && start[1] == 'E' &&
-             start[2] == 'R' && start[3] == '\0')
+    else if (string_equal(start, "VER"))
     {
-        terminal_write("test-os version 0.6\n");
+        terminal_write("test-os version 0.7\n");
     }
-    else if (start[0] == 'C' && start[1] == 'L' &&
-             start[2] == 'S' && start[3] == '\0')
+    else if (string_equal(start, "CLS"))
     {
         terminal_clear();
     }
-    else if (start[0] == 'E' && start[1] == 'C' &&
-             start[2] == 'H' && start[3] == 'O' &&
-             start[4] == '\0')
+    else if (string_equal(start, "ECHO"))
     {
         terminal_write(args);
         terminal_putchar('\n');
     }
-    else if (start[0] == 'A' && start[1] == 'B' &&
-             start[2] == 'O' && start[3] == 'U' &&
-             start[4] == 'T' && start[5] == '\0')
+    else if (string_equal(start, "ABOUT"))
     {
         terminal_write("test-os is an experimental operating system.\n");
         terminal_write("It is a 32-bit x86 project.\n");
     }
-    else if (start[0] == 'C' && start[1] == 'R' &&
-             start[2] == 'E' && start[3] == 'D' &&
-             start[4] == 'I' && start[5] == 'T' &&
-             start[6] == 'S' && start[7] == '\0')
+    else if (string_equal(start, "CREDITS"))
     {
         terminal_write("this test was made by:kirthis kirubaventhan and isaac polomski!\n");
     }
-    else if (start[0] == 'D' && start[1] == 'I' &&
-             start[2] == 'S' && start[3] == 'K' &&
-             start[4] == 'I' && start[5] == 'N' &&
-             start[6] == 'F' && start[7] == 'O' &&
-             start[8] == '\0')
+    else if (string_equal(start, "DISKINFO"))
     {
-        char model[41];
-        unsigned int sectors = 0;
-
-        terminal_write("Detecting primary IDE disk...\n");
-
-        if (disk_identify(model, &sectors))
+        command_diskinfo();
+    }
+    else if (string_equal(start, "FORMAT"))
+    {
+        if (!string_equal(args, "YES"))
         {
-            terminal_write("Disk detected!\n");
-            terminal_write("Model: ");
-            terminal_write(model);
-            terminal_putchar('\n');
-
-            terminal_write("Sectors: ");
-            print_number(sectors);
-            terminal_putchar('\n');
-
-            terminal_write("Capacity: ");
-            print_number(sectors / 2048);
-            terminal_write(" MB (approximately)\n");
+            terminal_write("WARNING: This formats the TFS area on the disk.\n");
+            terminal_write("Type FORMAT YES to confirm.\n");
+        }
+        else if (tfs_format())
+        {
+            terminal_write("TFS formatted successfully!\n");
         }
         else
         {
-            terminal_write("No compatible IDE disk detected.\n");
+            terminal_write("TFS formatting failed.\n");
         }
+    }
+    else if (string_equal(start, "DIR"))
+    {
+        command_dir();
+    }
+    else if (string_equal(start, "CREATE"))
+    {
+        command_create(args);
+    }
+    else if (string_equal(start, "READ"))
+    {
+        command_read(args);
+    }
+    else if (string_equal(start, "DELETE"))
+    {
+        command_delete(args);
     }
     else
     {
@@ -153,7 +322,22 @@ void shell_run(void)
 {
     unsigned int position = 0;
 
-    terminal_write("test-os> ");
+    char model[41];
+    unsigned int sectors = 0;
+
+    if (disk_identify(model, &sectors))
+    {
+        if (tfs_mount())
+            terminal_write("TFS filesystem mounted.\n");
+        else
+            terminal_write("No TFS filesystem found. Use FORMAT YES.\n");
+    }
+    else
+    {
+        terminal_write("No IDE disk detected.\n");
+    }
+
+    terminal_write("\ntest-os> ");
 
     while (1)
     {
