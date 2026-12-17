@@ -23,8 +23,40 @@ start:
     jmp 0x0000:0x8000
 
 disk_error:
+    mov [error_code], ah
+
     mov si, error_message
     call print
+
+    mov al, [error_code]
+    call print_hex
+
+    jmp halt
+
+print_hex:
+    mov ah, al
+    shr al, 4
+    call print_digit
+
+    mov al, ah
+    and al, 0x0F
+    call print_digit
+    ret
+
+print_digit:
+    cmp al, 9
+    jbe .number
+    add al, 55
+    jmp .output
+
+.number:
+    add al, '0'
+
+.output:
+    mov ah, 0x0E
+    mov bx, 7
+    int 0x10
+    ret
 
 halt:
     cli
