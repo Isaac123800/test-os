@@ -73,18 +73,18 @@ static void execute_command(char* cmd)
         start[4] == '\0')
     {
         terminal_write("Available commands:\n");
-        terminal_write("HELP    - Show commands\n");
-        terminal_write("VER     - Show version\n");
-        terminal_write("CLS     - Clear screen\n");
-        terminal_write("ECHO    - Display text\n");
-        terminal_write("ABOUT   - About test-os\n");
-        terminal_write("CREDITS - Show creators\n");
+        terminal_write("HELP     - Show commands\n");
+        terminal_write("VER      - Show version\n");
+        terminal_write("CLS      - Clear screen\n");
+        terminal_write("ECHO     - Display text\n");
+        terminal_write("ABOUT    - About test-os\n");
+        terminal_write("CREDITS  - Show creators\n");
         terminal_write("DISKINFO - Detect IDE disk\n");
     }
     else if (start[0] == 'V' && start[1] == 'E' &&
              start[2] == 'R' && start[3] == '\0')
     {
-        terminal_write("test-os version 0.5\n");
+        terminal_write("test-os version 0.6\n");
     }
     else if (start[0] == 'C' && start[1] == 'L' &&
              start[2] == 'S' && start[3] == '\0')
@@ -135,7 +135,7 @@ static void execute_command(char* cmd)
             terminal_putchar('\n');
 
             terminal_write("Capacity: ");
-            print_number(sectors / 2);
+            print_number(sectors / 2048);
             terminal_write(" MB (approximately)\n");
         }
         else
