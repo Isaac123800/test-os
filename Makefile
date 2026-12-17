@@ -1,4 +1,3 @@
-
 CC = gcc
 LD = ld
 
@@ -33,15 +32,18 @@ $(BUILD)/mbr.o: kernel/mbr.c kernel/mbr.h kernel/disk.h | $(BUILD)
 $(BUILD)/tfs.o: kernel/tfs.c kernel/tfs.h kernel/disk.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/fat32.o: kernel/fat32.c kernel/fat32.h kernel/disk.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD)/shell.o: kernel/shell.c kernel/shell.h kernel/terminal.h kernel/keyboard.h kernel/disk.h kernel/tfs.h kernel/mbr.h kernel/installer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/installer.o: kernel/installer.c kernel/installer.h kernel/terminal.h kernel/keyboard.h | $(BUILD)
+$(BUILD)/installer.o: kernel/installer.c kernel/installer.h kernel/terminal.h kernel/keyboard.h kernel/disk.h kernel/mbr.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o $(BUILD)/installer.o linker.ld
+$(BUILD)/kernel.elf: $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/fat32.o $(BUILD)/shell.o $(BUILD)/installer.o linker.ld
 	$(LD) -m elf_i386 -T linker.ld -nostdlib \
-	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/shell.o $(BUILD)/installer.o
+	    -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/terminal.o $(BUILD)/keyboard.o $(BUILD)/disk.o $(BUILD)/mbr.o $(BUILD)/tfs.o $(BUILD)/fat32.o $(BUILD)/shell.o $(BUILD)/installer.o
 
 iso: $(BUILD)/kernel.elf
 	grub-file --is-x86-multiboot $(BUILD)/kernel.elf
