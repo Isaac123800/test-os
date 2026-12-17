@@ -1,11 +1,13 @@
+#include "terminal.h"
+
 void kernel_main(void)
 {
-    volatile unsigned short *video =
-        (volatile unsigned short *)0xB8000;
+    terminal_initialize();
 
-    video[0] = 0x0748; // H
-    video[1] = 0x0769; // i
-    video[2] = 0x0721; // !
+    terminal_write("Welcome to test-os!\n");
+    terminal_write("Experimental operating system.\n");
+    terminal_write("\n");
+    terminal_write("test-os> ");
 
     while (1)
     {
