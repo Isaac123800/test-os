@@ -1,7 +1,6 @@
 #include "disk.h"
 
 #define ATA_DATA       0x1F0
-#define ATA_ERROR      0x1F1
 #define ATA_SECCOUNT   0x1F2
 #define ATA_LBA_LOW    0x1F3
 #define ATA_LBA_MID    0x1F4
@@ -21,50 +20,32 @@
 #define ATA_ERR        0x01
 #define ATA_DF         0x20
 
+#define ATA_LBA28_LIMIT 0x10000000U
+
 static unsigned int disk_sectors;
 
 static inline void outb(unsigned short port, unsigned char value)
 {
-    __asm__ volatile (
-        "outb %0, %1"
-        :
-        : "a"(value), "Nd"(port)
-    );
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
 }
 
 static inline unsigned char inb(unsigned short port)
 {
     unsigned char value;
-
-    __asm__ volatile (
-        "inb %1, %0"
-        : "=a"(value)
-        : "Nd"(port)
-    );
-
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
 
 static inline unsigned short inw(unsigned short port)
 {
     unsigned short value;
-
-    __asm__ volatile (
-        "inw %1, %0"
-        : "=a"(value)
-        : "Nd"(port)
-    );
-
+    __asm__ volatile ("inw %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
 
 static inline void outw(unsigned short port, unsigned short value)
 {
-    __asm__ volatile (
-        "outw %0, %1"
-        :
-        : "a"(value), "Nd"(port)
-    );
+    __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
 }
 
 static void ata_delay(void)
@@ -103,9 +84,17 @@ static void ata_select(unsigned int lba)
     ata_delay();
 }
 
+unsigned int disk_get_sector_count(void)
+{
+    return disk_sectors;
+}
+
 int disk_identify(char* model, unsigned int* sectors)
 {
     unsigned short identify[256];
+
+    if (!model || !sectors)
+        return 0;
 
     disk_sectors = 0;
 
@@ -119,7 +108,6 @@ int disk_identify(char* model, unsigned int* sectors)
     outb(ATA_LBA_LOW, 0);
     outb(ATA_LBA_MID, 0);
     outb(ATA_LBA_HIGH, 0);
-
     outb(ATA_COMMAND, ATA_IDENTIFY);
 
     if (inb(ATA_STATUS) == 0)
@@ -150,14 +138,18 @@ int disk_identify(char* model, unsigned int* sectors)
         ((unsigned int)identify[61] << 16) |
         identify[60];
 
+    if (disk_sectors > ATA_LBA28_LIMIT)
+        disk_sectors = ATA_LBA28_LIMIT;
+
     *sectors = disk_sectors;
 
-    return 1;
+    return disk_sectors != 0;
 }
 
 int disk_read_sector(unsigned int lba, unsigned short* buffer)
 {
-    if (lba >= disk_sectors || lba >= 0x10000000)
+    if (!buffer || lba >= disk_sectors ||
+        lba >= ATA_LBA28_LIMIT)
         return 0;
 
     ata_select(lba);
@@ -180,7 +172,8 @@ int disk_read_sector(unsigned int lba, unsigned short* buffer)
 
 int disk_write_sector(unsigned int lba, const unsigned short* buffer)
 {
-    if (lba >= disk_sectors || lba >= 0x10000000)
+    if (!buffer || lba >= disk_sectors ||
+        lba >= ATA_LBA28_LIMIT)
         return 0;
 
     ata_select(lba);
@@ -197,6 +190,9 @@ int disk_write_sector(unsigned int lba, const unsigned short* buffer)
 
     for (int i = 0; i < 256; i++)
         outw(ATA_DATA, buffer[i]);
+
+    if (!ata_wait(0))
+        return 0;
 
     outb(ATA_COMMAND, ATA_FLUSH);
 
