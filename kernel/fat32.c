@@ -10,6 +10,14 @@
 
 static unsigned short sector[256];
 
+static unsigned int mounted_start;
+static unsigned int mounted_sectors;
+static unsigned int mounted_fat_size;
+static unsigned int mounted_clusters;
+static unsigned int mounted_fat_start;
+static unsigned int mounted_data_start;
+static unsigned int mounted_root;
+
 static void put16(unsigned char* p, unsigned int value)
 {
     p[0] = (unsigned char)value;
@@ -22,6 +30,20 @@ static void put32(unsigned char* p, unsigned int value)
     p[1] = (unsigned char)(value >> 8);
     p[2] = (unsigned char)(value >> 16);
     p[3] = (unsigned char)(value >> 24);
+}
+
+static unsigned int get16(const unsigned char* p)
+{
+    return (unsigned int)p[0] |
+           ((unsigned int)p[1] << 8);
+}
+
+static unsigned int get32(const unsigned char* p)
+{
+    return (unsigned int)p[0] |
+           ((unsigned int)p[1] << 8) |
+           ((unsigned int)p[2] << 16) |
+           ((unsigned int)p[3] << 24);
 }
 
 static void clear_sector(void)
@@ -62,16 +84,13 @@ int fat32_format(
     if (sector_count == 0 ||
         start_lba >= LBA28_LIMIT ||
         sector_count > LBA28_LIMIT - start_lba ||
+        start_lba >= disk_get_sector_count() ||
         sector_count > disk_get_sector_count() - start_lba)
         return 0;
 
     if (sector_count < 70000U)
         return 0;
 
-    /*
-       Calculate FAT size until the layout stabilises.
-       This implementation uses one sector per cluster.
-    */
     do
     {
         previous_size = fat_size;
@@ -98,9 +117,6 @@ int fat32_format(
     if (clusters < MIN_FAT32_CLUSTERS)
         return 0;
 
-    /*
-       Build primary FAT32 boot sector.
-    */
     clear_sector();
 
     unsigned char* b = (unsigned char*)sector;
@@ -162,15 +178,9 @@ int fat32_format(
     if (!write_sector(start_lba, sector_count, 0))
         return 0;
 
-    /*
-       Backup boot sector.
-    */
     if (!write_sector(start_lba, sector_count, 6))
         return 0;
 
-    /*
-       Primary FSInfo.
-    */
     clear_sector();
     b = (unsigned char*)sector;
 
@@ -183,18 +193,9 @@ int fat32_format(
     if (!write_sector(start_lba, sector_count, 1))
         return 0;
 
-    /*
-       Backup FSInfo.
-    */
     if (!write_sector(start_lba, sector_count, 7))
         return 0;
 
-    /*
-       Initialise both FATs.
-       Entry 0: media descriptor.
-       Entry 1: reserved.
-       Entry 2: root directory, end of chain.
-    */
     for (unsigned int fat = 0; fat < FAT_COUNT; fat++)
     {
         for (unsigned int i = 0; i < fat_size; i++)
@@ -218,9 +219,6 @@ int fat32_format(
         }
     }
 
-    /*
-       Clear root directory cluster.
-    */
     clear_sector();
 
     unsigned int root_offset =
@@ -230,4 +228,87 @@ int fat32_format(
         return 0;
 
     return 1;
+}
+
+int fat32_mount(unsigned int start_lba)
+{
+    unsigned char* b;
+    unsigned int bytes_per_sector;
+    unsigned int sectors_per_cluster;
+    unsigned int reserved;
+    unsigned int fats;
+    unsigned int fat_size;
+    unsigned int total_sectors;
+    unsigned int data_sectors;
+    unsigned int clusters;
+    unsigned int root;
+
+    mounted_start = 0;
+
+    if (start_lba >= disk_get_sector_count())
+        return 0;
+
+    if (!disk_read_sector(start_lba, sector))
+        return 0;
+
+    b = (unsigned char*)sector;
+
+    if (b[510] != 0x55 || b[511] != 0xAA)
+        return 0;
+
+    bytes_per_sector = get16(b + 11);
+    sectors_per_cluster = b[13];
+    reserved = get16(b + 14);
+    fats = b[16];
+    total_sectors = get32(b + 32);
+    fat_size = get32(b + 36);
+    root = get32(b + 44);
+
+    if (bytes_per_sector != SECTOR_SIZE ||
+        sectors_per_cluster != 1 ||
+        reserved == 0 ||
+        fats != FAT_COUNT ||
+        fat_size == 0 ||
+        total_sectors == 0 ||
+        root < 2)
+        return 0;
+
+    if (total_sectors > disk_get_sector_count() - start_lba)
+        return 0;
+
+    if (reserved + fats * fat_size >= total_sectors)
+        return 0;
+
+    data_sectors =
+        total_sectors - reserved - fats * fat_size;
+
+    clusters = data_sectors / sectors_per_cluster;
+
+    if (clusters < MIN_FAT32_CLUSTERS)
+        return 0;
+
+    mounted_start = start_lba;
+    mounted_sectors = total_sectors;
+    mounted_fat_size = fat_size;
+    mounted_clusters = clusters;
+    mounted_fat_start = start_lba + reserved;
+    mounted_data_start = start_lba + reserved + fats * fat_size;
+    mounted_root = root;
+
+    return 1;
+}
+
+unsigned int fat32_get_cluster_count(void)
+{
+    return mounted_clusters;
+}
+
+unsigned int fat32_get_fat_start(void)
+{
+    return mounted_fat_start;
+}
+
+unsigned int fat32_get_data_start(void)
+{
+    return mounted_data_start;
 }
