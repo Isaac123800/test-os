@@ -12,39 +12,27 @@ start:
 
     mov [boot_drive], dl
 
-    ; Check BIOS extended disk support.
-    mov ah, 0x41
-    mov bx, 0x55AA
+    ; Read sector 2 (CHS sector 2) into 0000:8000.
+    mov ax, 0x0208
+    mov bx, 0x8000
+    mov cx, 0x0002
+    mov dh, 0
     mov dl, [boot_drive]
-    int 0x13
-    jc extensions_error
-
-    cmp bx, 0xAA55
-    jne extensions_error
-
-    test cx, 1
-    jz extensions_error
-
-    ; Read Stage 2 from LBA 1.
-    mov si, disk_packet
-    mov dl, [boot_drive]
-    mov ah, 0x42
     int 0x13
     jc disk_error
 
     jmp 0x0000:0x8000
 
-extensions_error:
-    mov si, extensions_message
-    call print
-    jmp halt
-
 disk_error:
     mov [error_code], ah
-    mov si, disk_message
+    mov si, error_message
     call print
     mov al, [error_code]
     call print_hex
+
+halt:
+    cli
+    hlt
     jmp halt
 
 print:
@@ -87,17 +75,7 @@ halt:
 
 boot_drive db 0
 error_code db 0
-
-extensions_message db 'BIOS extensions unavailable!', 0
-disk_message db 'Disk read failed: 0x', 0
-
-align 4
-disk_packet:
-    db 0x10, 0
-    dw 8
-    dw 0x8000
-    dw 0
-    dq 1
+error_message db 'CHS read failed: 0x', 0
 
 times 510 - ($ - $$) db 0
 dw 0xAA55
