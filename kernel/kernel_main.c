@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "../include/blockdev.h"
 #include "shell.h"
 
 void kernel_main(void)
@@ -9,6 +10,8 @@ void kernel_main(void)
     terminal_write("Experimental operating system.\n");
     terminal_write("Version 0.8\n");
     terminal_write("Type HELP for commands.\n\n");
+
+    blockdev_init();
 
     shell_run();
 

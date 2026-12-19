@@ -1,6 +1,9 @@
 BITS 16
 ORG 0x7C00
 
+STAGE2_SEG equ 0x0800
+STAGE2_SECTORS equ 16
+
 start:
     cli
     xor ax, ax
@@ -12,23 +15,31 @@ start:
 
     mov [boot_drive], dl
 
-    ; Read one sector (LBA 1 / CHS sector 2).
-    mov ax, 0x0201
-    mov bx, 0x8000
-    mov cx, 0x0002
-    mov dh, 0
+    ; Check BIOS LBA extensions.
+    mov ah, 0x41
+    mov bx, 0x55AA
     mov dl, [boot_drive]
     int 0x13
     jc disk_error
 
-    jmp 0x0000:0x8000
+    cmp bx, 0xAA55
+    jne disk_error
+
+    test cx, 1
+    jz disk_error
+
+    ; Read Stage 2 from LBAs 1-16.
+    mov si, disk_packet
+    mov ah, 0x42
+    mov dl, [boot_drive]
+    int 0x13
+    jc disk_error
+
+    jmp STAGE2_SEG:0x0000
 
 disk_error:
-    mov [error_code], ah
     mov si, error_message
     call print
-    mov al, [error_code]
-    call print_hex
 
 halt:
     cli
@@ -46,31 +57,17 @@ print:
 .done:
     ret
 
-print_hex:
-    push ax
-    shr al, 4
-    call print_digit
-    pop ax
-    and al, 0x0F
-    call print_digit
-    ret
-
-print_digit:
-    cmp al, 9
-    jbe .number
-    add al, 55
-    jmp .output
-.number:
-    add al, '0'
-.output:
-    mov ah, 0x0E
-    mov bx, 7
-    int 0x10
-    ret
-
 boot_drive db 0
-error_code db 0
-error_message db 'CHS read failed: 0x', 0
+error_message db 'Stage 2 disk read failed.', 0
+
+align 4
+disk_packet:
+    db 0x10
+    db 0
+    dw STAGE2_SECTORS
+    dw 0x0000
+    dw STAGE2_SEG
+    dq 1
 
 times 510 - ($ - $$) db 0
 dw 0xAA55
