@@ -1,5 +1,5 @@
 #include "terminal.h"
-#include "../include/blockdev.h"
+#include "blockdev.h"
 #include "shell.h"
 
 void kernel_main(void)

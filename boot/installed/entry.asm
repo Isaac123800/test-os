@@ -11,6 +11,8 @@ _start:
     cli
     cld
 
+    mov word [0xB8000], 0x0F4B
+
     ; Clear the BSS section.
     mov edi, __bss_start
     mov ecx, __bss_end

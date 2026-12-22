@@ -1,5 +1,5 @@
 #include "testfs.h"
-#include "../../include/blockdev.h"
+#include "blockdev.h"
 
 #include <stddef.h>
 #include <stdint.h>

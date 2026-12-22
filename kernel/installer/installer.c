@@ -7,6 +7,8 @@
 
 extern const unsigned char _binary_installed_kernel_bin_start[];
 extern const unsigned char _binary_installed_kernel_bin_end[];
+extern const unsigned char _binary_bootloader_combined_bin_start[];
+extern const unsigned char _binary_bootloader_combined_bin_end[];
 
 static unsigned int selected_partition;
 static unsigned int selected_start;
@@ -223,6 +225,91 @@ static int confirm_format(void)
     }
 }
 
+static int install_bootloader(void)
+{
+    const unsigned char* bootloader =
+        _binary_bootloader_combined_bin_start;
+
+    unsigned int bootloader_size =
+        (unsigned int)(_binary_bootloader_combined_bin_end -
+                       _binary_bootloader_combined_bin_start);
+
+    unsigned short sector[256];
+    unsigned char* bytes = (unsigned char*)sector;
+
+    unsigned int i;
+    unsigned int j;
+
+    if (bootloader_size != 8704)
+    {
+        terminal_write("Invalid embedded bootloader size.\n");
+        return 0;
+    }
+
+    if (bootloader[510] != 0x55 ||
+        bootloader[511] != 0xAA)
+    {
+        terminal_write("Invalid bootloader signature.\n");
+        return 0;
+    }
+
+    if (selected_start < 17)
+    {
+        terminal_write("Partition overlaps bootloader area.\n");
+        return 0;
+    }
+
+    terminal_write("Installing BIOS bootloader...\n");
+
+    /* Write the 16 payload sectors before activating the MBR. */
+    for (i = 0; i < 16; i++)
+    {
+        for (j = 0; j < 512; j++)
+        {
+            bytes[j] = bootloader[512 + i * 512 + j];
+        }
+
+        if (!disk_write_sector(i + 1, sector))
+        {
+            terminal_write("Bootloader payload write failed at LBA ");
+            print_number(i + 1);
+            terminal_putchar('\n');
+            return 0;
+        }
+    }
+
+    /* Preserve the existing partition table and MBR signature. */
+    if (!disk_read_sector(0, sector))
+    {
+        terminal_write("Could not read existing MBR.\n");
+        return 0;
+    }
+
+    if (sector[255] != 0xAA55)
+    {
+        terminal_write("Existing MBR signature is invalid.\n");
+        return 0;
+    }
+
+    /* Replace only the 446-byte boot-code area. */
+    for (j = 0; j < 446; j++)
+    {
+        bytes[j] = bootloader[j];
+    }
+
+    if (!disk_write_sector(0, sector))
+    {
+        terminal_write("Could not write boot sector.\n");
+        return 0;
+    }
+
+    terminal_set_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLUE);
+    terminal_write("BIOS bootloader installed successfully!\n");
+    terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+
+    return 1;
+}
+
 static void format_partition(void)
 {
     header();
@@ -264,6 +351,9 @@ static void format_partition(void)
         terminal_write("Kernel size: ");
         print_number(kernel_size);
         terminal_write(" bytes\n");
+
+        terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
+        install_bootloader();
     }
 
     terminal_set_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
